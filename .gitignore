@@ -1,0 +1,40 @@
+# --- Env / secrets ---
+.env
+.env.local
+.env.example
+**/.env
+**/.env.local
+!.env.example
+!**/.env.example
+/admin
+/backend
+/web
+/artist
+/backup/*
+!/backup/.gitkeep
+# --- Dependencies ---
+**/node_modules
+
+# --- Build output ---
+**/.next
+**/dist
+**/*.tsbuildinfo
+**/coverage
+
+# --- Runtime data ---
+**/logs
+**/uploads
+
+# --- OS / editor ---
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+
+# --- Local-only compose override ---
+docker-compose.override.yml
+
+# --- Бодит үйлчлүүлэгчийн өгөгдөл агуулсан backup/dump файлууд ---
+# (эдгээрийг git-д хэзээ ч commit хийж болохгүй — доторх файлыг /backup/*-ээр
+# ignore хийсэн, харин folder өөрөө .gitkeep-ээр хадгалагдана)
+*.dump
+*.sql.gz
