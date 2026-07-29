@@ -8,11 +8,20 @@ Docker Compose-оор нэг дор ажилладаг, Traefik-ээр route х�
 
 1. **Docker**: 4 апп тус бүрдээ production-ready multi-stage Dockerfile
    (`backend`: Nest build + prune, `admin/artist/web`: Next.js `output: standalone`).
-2. **docker-compose.yml**: Traefik (авто Let's Encrypt SSL) + Postgres 16 + 4 апп,
-   бүгд нэг сервер дээр `docker compose up -d --build`-ээр ажиллана.
-3. **GitHub Actions** (`.github/workflows/deploy.yml`): push бүрд backend
-   lint+test+build, 3 Next.js апп build шалгана; `main`-д push хийхэд SSH-аар
-   серверт автоматаар deploy хийнэ.
+2. **docker-compose.yml**: Traefik (авто Let's Encrypt SSL) + Postgres 17 +
+   4 апп + Watchtower, бүгд нэг сервер дээр `docker compose up -d --build`-ээр
+   ажиллана. Watchtower нь ghcr.io дээр шинэ зураг гарахыг (5 минут тутам)
+   хянаад, `com.centurylabs.watchtower.enable=true` label-тай 4 апп
+   container-г автоматаар pull+restart хийнэ (postgres/traefik-г хөндөхгүй —
+   тэдгээрийг гараар шинэчилнэ).
+3. **GitHub Actions** — 3 тусдаа workflow, дараалж ажилладаг:
+   1. `ci.yml`: push/PR бүрд backend lint+test+build, 3 Next.js апп build шалгана.
+   2. `build-and-push.yml`: CI амжилттай дуусмагц (зөвхөн `main`) 4 Docker
+      зургийг (`backend`, `admin`, `artist`, `web`) build хийж `ghcr.io`-руу
+      push хийнэ (`:latest` болон `:<commit-sha>` tag-тай).
+   3. `deploy.yml`: push хийгдмэгц серверт SSH-ээр холбогдож зөвхөн
+      `git pull` + `docker compose pull` + `docker compose up -d` хийнэ —
+      **серверт өөрөө build хийхгүй**, зөвхөн ghcr.io-с бэлэн зургийг татна.
 4. **Аюулгүй байдал**: JWT secret hardcode ('secretKey') байсныг `JWT_SECRET`
    env болгосон; admin app-ийн API base URL localhost:5050-д hardcode хийгдсэн
    байсныг (artist app-тай адил) env-based болгосон.
@@ -81,7 +90,9 @@ for f in backend/migrations/*.sql; do docker compose exec -T postgres psql -U zu
 
 ## Серверт deploy хийх (GitHub Actions)
 
-Repo Settings → Secrets → Actions дотор дараах secret-үүдийг нэмнэ:
+Repo Settings → Secrets → Actions дотор дараах secret-үүдийг нэмнэ (зөвхөн
+эдгээр л хэрэгтэй — GHCR-руу push/pull хийхэд нэмэлт secret шаардлагагүй,
+`GITHUB_TOKEN`-г Actions автоматаар өгдөг):
 
 | Secret | Тайлбар |
 |---|---|
@@ -90,10 +101,31 @@ Repo Settings → Secrets → Actions дотор дараах secret-үүдий�
 | `DEPLOY_SSH_KEY` | Private SSH key (`~/.ssh/id_ed25519`-ийн агуулга) |
 | `DEPLOY_PATH` | Серверт repo clone хийгдсэн зам (жишээ: `/opt/zu-platform`) |
 
-Серверт нэг удаа гараар бэлдэх зүйлс: repo-г `DEPLOY_PATH`-д clone хийх,
-`.env` болон `backend/.env`-ийг бодит утгаараа бөглөх, `docker compose up -d --build`
-нэг удаа гараар ажиллуулж шалгах. Үүний дараа `main`-д push хийх бүрт CI
-автоматаар шинэчилнэ.
+Repo Settings → Actions → General → **Workflow permissions**-г
+**"Read and write permissions"** болгож тохируулах шаардлагатай — эс тэгвэл
+`build-and-push.yml`-ийн `GITHUB_TOKEN` ghcr.io-руу push хийх эрхгүй байна.
+
+Серверт нэг удаа гараар бэлдэх зүйлс:
+1. Repo-г `DEPLOY_PATH`-д clone хийх.
+2. `.env` болон `backend/.env`-ийг бодит утгаараа бөглөх (`.env`-ийн
+   `IMAGE_PREFIX`-г `ghcr.io/<github хэрэглэгч/орг>/<repo-нэр>` — жижиг
+   үсгээр бичих ёстой — гэж зөв тохируулах).
+3. **Watchtower-т зориулж** GHCR руу нэг удаа гараар нэвтрэх (энэ нь
+   `~/.docker/config.json` үүсгэнэ, watchtower үүнийг унших ёстой):
+   ```bash
+   docker login ghcr.io -u <github-хэрэглэгч> -p <PAT эсвэл GITHUB_TOKEN>
+   ```
+   Дараа нь `.env`-ийн `DOCKER_CONFIG_DIR`-г энэ хэрэглэгчийн `~/.docker`
+   замтай тааруулна (жишээ: root-оор хийсэн бол `/root/.docker`).
+   ⚠️ Энэ алхмыг watchtower асаахаас ӨМНӨ хийх ёстой — эс тэгвэл Docker
+   байхгүй `config.json` файлын оронд хоосон ФОЛДЕР үүсгэчихнэ.
+4. Нэг удаа гараар шалгах: `docker compose up -d --build` (локал build-аар).
+
+Үүний дараа `main`-д push хийх бүрт: CI → build-and-push (ghcr.io-руу зураг
+push) → deploy (сервер дээр `git pull` + `docker compose pull` + `up -d`)
+гэсэн дараалалаар автоматаар явна. Хэрэв ghcr.io дээрх package **private**
+байвал анхны удаад л сервер дээр гараар нэвтрэх шаардлагагүй — deploy.yml
+өөрөө `GITHUB_TOKEN`-ээр `docker login ghcr.io` хийдэг.
 
 ## Домэйн
 

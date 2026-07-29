@@ -1,65 +1,41 @@
-name: Build, test & deploy
+name: Deploy to production
 
+# Зурагнууд ghcr.io-руу build+push хийгдсэний дараа (build-and-push.yml)
+# ажилладаг тусдаа workflow. Серверт зөвхөн `git pull` (compose/migration
+# файлуудыг шинэчлэхийн тулд) + `docker compose pull` (зурган татах) +
+# `docker compose up -d` хийнэ — сервер өөрөө build хийхгүй.
 on:
-  push:
+  workflow_run:
+    workflows: ["Build & push images (GHCR)"]
     branches: [main]
-  pull_request:
-    branches: [main]
+    types: [completed]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  packages: read
 
 jobs:
-  backend:
-    name: Backend build & test
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-          cache: "npm"
-          cache-dependency-path: backend/package-lock.json
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run build
-      - run: npm test -- --ci
-
-  frontend:
-    name: ${{ matrix.app }} build
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        app: [admin, artist, web]
-    defaults:
-      run:
-        working-directory: ${{ matrix.app }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-          cache: "npm"
-          cache-dependency-path: ${{ matrix.app }}/package-lock.json
-      - run: npm ci
-      - run: npm run build
-
   deploy:
     name: Deploy to server
-    needs: [backend, frontend]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
-      - name: SSH deploy (git pull + docker compose up)
+      - name: SSH deploy (git pull + docker compose pull + up)
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
+          envs: GHCR_ACTOR,GHCR_TOKEN
           script: |
             set -e
             cd ${{ secrets.DEPLOY_PATH }}
             git pull origin main
-            docker compose build
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_ACTOR" --password-stdin
+            docker compose pull
             docker compose up -d --remove-orphans
             docker image prune -f
+        env:
+          GHCR_ACTOR: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -6,11 +6,11 @@
 **/.env.local
 !.env.example
 !**/.env.example
+/backup/*
 /admin
+/artist/
 /backend
 /web
-/artist
-/backup/*
 !/backup/.gitkeep
 # --- Dependencies ---
 **/node_modules

@@ -75,6 +75,10 @@ services:
       retries: 10
 
   backend:
+    # `image:`-ийг GHCR-с pull хийхэд (сервер), `build:`-ийг локал/CI дээр
+    # `docker compose build`-ээр зурган үүсгэхэд ашиглана — хоёул нэг файлд
+    # хамт байж болно (docker compose аль командыг ажиллуулснаас хамаарна).
+    image: ${IMAGE_PREFIX:-ghcr.io/local/zu-platform}-backend:feature/v1.0.1
     build:
       context: ./backend
     container_name: zu-backend
@@ -100,8 +104,11 @@ services:
       - traefik.http.routers.zu-api.entrypoints=websecure
       - traefik.http.routers.zu-api.tls.certresolver=le
       - traefik.http.services.zu-api.loadbalancer.server.port=5000
+      # ghcr.io-д шинэ зураг гарахад watchtower автоматаар pull+restart хийнэ.
+      - com.centurylabs.watchtower.enable=true
 
   admin:
+    image: ${IMAGE_PREFIX:-ghcr.io/local/zu-platform}-admin:feature/v1.0.1
     build:
       context: ./admin
       args:
@@ -123,8 +130,10 @@ services:
       - traefik.http.routers.zu-admin.entrypoints=websecure
       - traefik.http.routers.zu-admin.tls.certresolver=le
       - traefik.http.services.zu-admin.loadbalancer.server.port=3000
+      - com.centurylabs.watchtower.enable=true
 
   artist:
+    image: ${IMAGE_PREFIX:-ghcr.io/local/zu-platform}-artist:feature/v1.0.1
     build:
       context: ./artist
       args:
@@ -146,8 +155,10 @@ services:
       - traefik.http.routers.zu-artist.entrypoints=websecure
       - traefik.http.routers.zu-artist.tls.certresolver=le
       - traefik.http.services.zu-artist.loadbalancer.server.port=3000
+      - com.centurylabs.watchtower.enable=true
 
   web:
+    image: ${IMAGE_PREFIX:-ghcr.io/local/zu-platform}-web:feauter/v1.0.1
     build:
       context: ./web
       args:
@@ -173,3 +184,33 @@ services:
       - traefik.http.routers.zu-web.entrypoints=websecure
       - traefik.http.routers.zu-web.tls.certresolver=le
       - traefik.http.services.zu-web.loadbalancer.server.port=3000
+      - com.centurylabs.watchtower.enable=true
+
+  watchtower:
+    # containrrr/watchtower 2025-12-17-нд archived болсон тул идэвхтэй
+    # хөгжүүлэгдэж буй fork ашиглана (config/label/env бүгд ижилхэн үлдсэн):
+    # https://github.com/nicholas-fedor/watchtower
+    image: nickfedor/watchtower:latest
+    container_name: zu-watchtower
+    restart: unless-stopped
+    environment:
+      # Зөвхөн дээрх `com.centurylabs.watchtower.enable=true` label-тай
+      # container-уудыг шалгана (postgres, traefik-г хөндөхгүй — эдгээрийг
+      # хувилбарын шалтгаанаар зөвхөн гараар шинэчилнэ).
+      WATCHTOWER_LABEL_ENABLE: "true"
+      # ghcr.io-с шинэ зураг гарсан эсэхийг 5 минут тутам шалгана.
+      WATCHTOWER_POLL_INTERVAL: 300
+      # Шинэчлэлт болгонд container-уудыг НЭГ НЭГЭЭР нь restart хийнэ
+      # (бүгдийг зэрэг унтраагаад асаахгүй тул downtime багасна).
+      WATCHTOWER_ROLLING_RESTART: "true"
+      # Хуучин (ашиглагдахгүй болсон) зургуудыг устгаж диск чөлөөлнө.
+      WATCHTOWER_CLEANUP: "true"
+    volumes:
+      - ${DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock:ro
+      # ghcr.io private package-с pull хийхэд хэрэгтэй нэвтрэлтийн мэдээлэл.
+      # deploy.yml сервер дээр `docker login ghcr.io` хийсний дараа энэ файл
+      # тухайн хэрэглэгчийн гэрийн лавлахад (`~/.docker/config.json`) үүснэ —
+      # доорх ${DOCKER_CONFIG_DIR}-г тухайн замтай тааруулж .env-д тохируулна.
+      - ${DOCKER_CONFIG_DIR:-/root/.docker}/config.json:/config.json:ro
+    networks:
+      - internal
