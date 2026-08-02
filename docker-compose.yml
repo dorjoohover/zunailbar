@@ -78,7 +78,7 @@ services:
     # `image:`-ийг GHCR-с pull хийхэд (сервер), `build:`-ийг локал/CI дээр
     # `docker compose build`-ээр зурган үүсгэхэд ашиглана — хоёул нэг файлд
     # хамт байж болно (docker compose аль командыг ажиллуулснаас хамаарна).
-    image: ${IMAGE_PREFIX:-ghcr.io/local/zu-platform}-backend:feature/v1.0.1
+    image: ${IMAGE_PREFIX:-ghcr.io/local/zu-platform}-backend:feature-v1.0.1
     build:
       context: ./backend
     container_name: zu-backend
@@ -108,7 +108,7 @@ services:
       - com.centurylabs.watchtower.enable=true
 
   admin:
-    image: ${IMAGE_PREFIX:-ghcr.io/local/zu-platform}-admin:feature/v1.0.1
+    image: ${IMAGE_PREFIX:-ghcr.io/local/zu-platform}-admin:feature-v1.0.1
     build:
       context: ./admin
       args:
@@ -133,7 +133,7 @@ services:
       - com.centurylabs.watchtower.enable=true
 
   artist:
-    image: ${IMAGE_PREFIX:-ghcr.io/local/zu-platform}-artist:feature/v1.0.1
+    image: ${IMAGE_PREFIX:-ghcr.io/local/zu-platform}-artist:feature-v1.0.1
     build:
       context: ./artist
       args:
@@ -158,7 +158,7 @@ services:
       - com.centurylabs.watchtower.enable=true
 
   web:
-    image: ${IMAGE_PREFIX:-ghcr.io/local/zu-platform}-web:feauter/v1.0.1
+    image: ${IMAGE_PREFIX:-ghcr.io/local/zu-platform}-web:feature-v1.0.1
     build:
       context: ./web
       args:
